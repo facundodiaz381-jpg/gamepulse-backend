@@ -1,10 +1,10 @@
-
 import jwt from 'jsonwebtoken'
+import Usuario from '../models/Usuario.js'
 
 const COOKIE_NAME = 'gamepulse_token'
 
 // Verificar que la solicitud tenga una sesión válida
-const autenticarUsuario = (req, res, next) => {
+const autenticarUsuario = async (req, res, next) => {
   try {
     const token = req.cookies?.[COOKIE_NAME]
 
@@ -20,13 +20,28 @@ const autenticarUsuario = (req, res, next) => {
 
     const datosUsuario = jwt.verify(token, process.env.JWT_SECRET)
 
-    req.usuario = datosUsuario
+    // Buscar al usuario y consultar su rol actualizado
+    const usuario = await Usuario.findById(datosUsuario.id)
+      .select('_id rol')
+
+    if (!usuario) {
+      return res.status(401).json({
+        mensaje: 'La cuenta asociada a esta sesión no existe'
+      })
+    }
+
+    // Guardar los datos actuales del usuario en la solicitud
+    req.usuario = {
+      id: usuario._id.toString(),
+      rol: usuario.rol
+    }
 
     next()
   } catch (error) {
     if (
       error.name === 'TokenExpiredError' ||
-      error.name === 'JsonWebTokenError'
+      error.name === 'JsonWebTokenError' ||
+      error.name === 'CastError'
     ) {
       return res.status(401).json({
         mensaje: 'La sesión no es válida o ha expirado'

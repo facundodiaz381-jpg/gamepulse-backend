@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose'
 
 const usuarioSchema = new mongoose.Schema(
@@ -48,6 +47,15 @@ const usuarioSchema = new mongoose.Schema(
     emailVerificado: {
       type: Boolean,
       default: false
+    },
+        codigoVerificacion: {
+      type: String,
+      select: false
+    },
+
+    codigoVerificacionExpira: {
+      type: Date,
+      select: false
     }
   },
   {

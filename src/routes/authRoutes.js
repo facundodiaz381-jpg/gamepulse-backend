@@ -1,8 +1,8 @@
-
 import { Router } from 'express'
 import { body } from 'express-validator'
 import {
   registrarUsuario,
+  verificarEmail,
   iniciarSesion,
   obtenerSesion,
   cerrarSesion
@@ -43,11 +43,24 @@ const validarInicioSesion = [
     .notEmpty()
     .withMessage('La contraseña es obligatoria')
 ]
+// Validaciones de la verificación de correo
+const validarVerificacion = [
+  body('email')
+    .trim()
+    .isEmail()
+    .withMessage('Ingresá un correo electrónico válido')
+    .normalizeEmail(),
 
+  body('codigo')
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('El código debe tener 6 dígitos')
+]
 // Rutas públicas
 router.post('/register', validarRegistro, registrarUsuario)
 router.post('/login', validarInicioSesion, iniciarSesion)
-
+// Verificar el correo electrónico
+router.post('/verificar-email', validarVerificacion, verificarEmail)
 // Rutas privadas
 router.get('/me', autenticarUsuario, obtenerSesion)
 router.post('/logout', cerrarSesion)

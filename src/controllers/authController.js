@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { validationResult } from 'express-validator'
 import Usuario from '../models/Usuario.js'
+import { enviarCorreo } from '../services/correo.js'
+import { generarCodigo, compararCodigo } from '../services/verificacion.js'
 
 // Configuración de la cookie de autenticación
 const COOKIE_NAME = 'gamepulse_token'
@@ -28,8 +30,9 @@ export const registrarUsuario = async (req, res) => {
 
   try {
     const { nombre, email, password } = req.body
+    const correo = email.trim().toLowerCase()
 
-    const usuarioExistente = await Usuario.findOne({ email })
+    const usuarioExistente = await Usuario.findOne({ email: correo })
 
     if (usuarioExistente) {
       return res.status(409).json({
@@ -38,20 +41,33 @@ export const registrarUsuario = async (req, res) => {
     }
 
     const passwordEncriptada = await bcrypt.hash(password, 12)
+    const { codigo, codigoHash, expiracion } = generarCodigo()
 
     const nuevoUsuario = await Usuario.create({
       nombre,
-      email,
-      password: passwordEncriptada
+      email: correo,
+      password: passwordEncriptada,
+      codigoVerificacion: codigoHash,
+      codigoVerificacionExpira: expiracion
     })
 
+    try {
+      await enviarCorreo({
+        destinatario: correo,
+        asunto: 'Verificá tu correo - GamePulse AI',
+        mensaje: `Tu código de verificación es: ${codigo}. Tiene una validez de 10 minutos.`
+      })
+    } catch (error) {
+      await nuevoUsuario.deleteOne()
+      throw error
+    }
+
     return res.status(201).json({
-      mensaje: 'Usuario registrado correctamente',
+      mensaje: 'Usuario registrado. Revisá tu correo para verificar tu cuenta.',
       usuario: {
         id: nuevoUsuario._id,
         nombre: nuevoUsuario.nombre,
         email: nuevoUsuario.email,
-        rol: nuevoUsuario.rol,
         emailVerificado: nuevoUsuario.emailVerificado
       }
     })
@@ -65,7 +81,71 @@ export const registrarUsuario = async (req, res) => {
     console.error('Error al registrar usuario:', error.message)
 
     return res.status(500).json({
-      mensaje: 'Error interno al registrar el usuario'
+      mensaje: 'No se pudo completar el registro. Verificá el servicio de correo e intentá nuevamente.'
+    })
+  }
+}
+
+// Verificar el correo electrónico mediante el código enviado al usuario
+export const verificarEmail = async (req, res) => {
+  const errores = validationResult(req)
+
+  if (!errores.isEmpty()) {
+    return res.status(400).json({
+      mensaje: 'Los datos ingresados no son válidos',
+      errores: errores.array()
+    })
+  }
+
+  try {
+    const { email, codigo } = req.body
+    const correo = email.trim().toLowerCase()
+
+    const usuario = await Usuario.findOne({ email: correo })
+      .select('+codigoVerificacion +codigoVerificacionExpira')
+
+    if (!usuario) {
+      return res.status(404).json({
+        mensaje: 'Usuario no encontrado'
+      })
+    }
+
+    if (usuario.emailVerificado) {
+      return res.status(400).json({
+        mensaje: 'El correo ya está verificado'
+      })
+    }
+
+    if (
+      !usuario.codigoVerificacion ||
+      !usuario.codigoVerificacionExpira ||
+      usuario.codigoVerificacionExpira < new Date()
+    ) {
+      return res.status(400).json({
+        mensaje: 'El código es inválido o ha vencido'
+      })
+    }
+
+    if (!compararCodigo(codigo, usuario.codigoVerificacion)) {
+      return res.status(400).json({
+        mensaje: 'El código de verificación es incorrecto'
+      })
+    }
+
+    usuario.emailVerificado = true
+    usuario.codigoVerificacion = undefined
+    usuario.codigoVerificacionExpira = undefined
+
+    await usuario.save()
+
+    return res.status(200).json({
+      mensaje: 'Correo electrónico verificado correctamente'
+    })
+  } catch (error) {
+    console.error('Error al verificar correo:', error.message)
+
+    return res.status(500).json({
+      mensaje: 'Error al verificar el correo electrónico'
     })
   }
 }
@@ -101,6 +181,13 @@ export const iniciarSesion = async (req, res) => {
     if (!passwordCorrecta) {
       return res.status(401).json({
         mensaje: 'Correo electrónico o contraseña incorrectos'
+      })
+    }
+
+    // Comprobar que el correo electrónico esté verificado
+    if (!usuario.emailVerificado) {
+      return res.status(403).json({
+        mensaje: 'Debés verificar tu correo electrónico antes de iniciar sesión'
       })
     }
 
@@ -162,7 +249,7 @@ export const obtenerSesion = async (req, res) => {
   }
 }
 
-// Cerrar sesión
+// Cerrar la sesión actual
 export const cerrarSesion = (req, res) => {
   res.clearCookie(COOKIE_NAME, obtenerOpcionesCookie())
 

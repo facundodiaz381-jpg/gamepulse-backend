@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose'
 
 // Conecta el backend con la base de datos configurada en .env
