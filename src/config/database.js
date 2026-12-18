@@ -1,18 +1,21 @@
 
 import mongoose from 'mongoose'
 
-// Dirección de nuestra base de datos local
-const MONGO_URI = 'mongodb://127.0.0.1:27017/gamepulse'
-
-// Función para conectar el backend con MongoDB
+// Conecta el backend con la base de datos configurada en .env
 const conectarDB = async () => {
   try {
+    const MONGO_URI = process.env.MONGO_URI
+
+    if (!MONGO_URI) {
+      throw new Error('La variable MONGO_URI no está configurada')
+    }
+
     await mongoose.connect(MONGO_URI)
 
     console.log('MongoDB conectado correctamente')
   } catch (error) {
     console.error('Error al conectar con MongoDB:', error.message)
-    process.exit(1)
+    throw error
   }
 }
 
