@@ -5,7 +5,8 @@ import {
   verificarEmail,
   iniciarSesion,
   obtenerSesion,
-  cerrarSesion
+  cerrarSesion,
+  actualizarPerfil
 } from '../controllers/authController.js'
 import autenticarUsuario from '../middlewares/autenticarUsuario.js'
 
@@ -56,13 +57,41 @@ const validarVerificacion = [
     .matches(/^\d{6}$/)
     .withMessage('El código debe tener 6 dígitos')
 ]
+const validarPerfil = [
+  body('nombre')
+    .optional()
+    .trim()
+    .notEmpty()
+    .isLength({ max: 60 }),
+
+  body('biografia')
+    .optional()
+    .trim()
+    .isLength({ max: 300 }),
+
+  body('avatar')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 500 }),
+
+  body('juegosFavoritos')
+    .optional()
+    .isArray({ max: 10 }),
+
+  body('juegosFavoritos.*')
+    .trim()
+    .notEmpty()
+    .isLength({ max: 60 })
+]
 // Rutas públicas
 router.post('/register', validarRegistro, registrarUsuario)
 router.post('/login', validarInicioSesion, iniciarSesion)
-// Verificar el correo electrónico
 router.post('/verificar-email', validarVerificacion, verificarEmail)
+
 // Rutas privadas
 router.get('/me', autenticarUsuario, obtenerSesion)
+router.put('/perfil', autenticarUsuario, validarPerfil, actualizarPerfil)
 router.post('/logout', cerrarSesion)
 
 export default router

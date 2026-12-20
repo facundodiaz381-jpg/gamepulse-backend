@@ -257,3 +257,50 @@ export const cerrarSesion = (req, res) => {
     mensaje: 'Sesión cerrada correctamente'
   })
 }
+// Actualizar el perfil del usuario autenticado
+export const actualizarPerfil = async (req, res) => {
+  const errores = validationResult(req)
+
+  if (!errores.isEmpty()) {
+    return res.status(400).json({
+      mensaje: 'Los datos del perfil no son válidos',
+      errores: errores.array()
+    })
+  }
+
+  try {
+    const campos = ['nombre', 'biografia', 'avatar', 'juegosFavoritos']
+    const usuario = await Usuario.findById(req.usuario.id)
+
+    if (!usuario) {
+      return res.status(404).json({ mensaje: 'Usuario no encontrado' })
+    }
+
+    campos.forEach((campo) => {
+      if (req.body[campo] !== undefined) {
+        usuario[campo] = req.body[campo]
+      }
+    })
+
+    await usuario.save()
+
+    return res.status(200).json({
+      mensaje: 'Perfil actualizado correctamente',
+      usuario: {
+        id: usuario._id,
+        nombre: usuario.nombre,
+        email: usuario.email,
+        avatar: usuario.avatar,
+        biografia: usuario.biografia,
+        juegosFavoritos: usuario.juegosFavoritos,
+        rol: usuario.rol
+      }
+    })
+  } catch (error) {
+    console.error('Error al actualizar perfil:', error.message)
+
+    return res.status(500).json({
+      mensaje: 'No se pudo actualizar el perfil'
+    })
+  }
+}
